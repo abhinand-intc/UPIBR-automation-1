@@ -700,6 +700,26 @@ jobs:
           [[ "$FXT_CHECK" == "EXISTS" ]] || exit 1
           [[ "$EXPECT_CHECK" == "EXISTS" ]] || exit 1
 
+      - name: Diagnose scp/ssh environment (unknown option -- O)
+        continue-on-error: true
+        env:
+          BUILD_PASSWORD: ${{ secrets.BUILD_PASSWORD }}
+        shell: bash
+        run: |
+          echo "=== runner user: $(whoami) ==="
+          echo "PATH=$PATH"
+          type -a scp ssh 2>&1
+          ssh -V 2>&1
+          echo "scp -O support:"; scp -O 2>&1 | head -2
+
+          echo "=== faceless user: ${{ env.FACELESS_USER }} ==="
+          (echo "$BUILD_PASSWORD"; sleep 1) | sudo -S -u "${{ env.FACELESS_USER }}" bash -c '
+            echo "PATH=$PATH"
+            type -a scp ssh 2>&1
+            ssh -V 2>&1
+            echo "scp -O support:"; scp -O 2>&1 | head -2
+          ' || true
+
       - name: Execute GNR Debug Automated Build
         env:
           BUILD_PASSWORD: ${{ secrets.BUILD_PASSWORD }}
