@@ -712,9 +712,14 @@ jobs:
           CONFIG_FILE="config_${CURRENT_VERSION}.ini"
 
           set +e
-          (echo "$BUILD_PASSWORD"; sleep 1) | sudo -S -u "${{ env.FACELESS_USER }}" env CSS_PASSWORD="$CSS_PASSWORD" CONFIG_FILE="$CONFIG_FILE" bash <<'EOF'
+          (echo "$BUILD_PASSWORD"; sleep 1) | sudo -S -u "${{ env.FACELESS_USER }}" env CSS_PASSWORD="$CSS_PASSWORD" CONFIG_FILE="$CONFIG_FILE" CURRENT_VERSION="$CURRENT_VERSION" bash <<'EOF'
           set -uo pipefail
           cd '${{ env.BUILD_BASE_PATH }}'
+
+          # Old log/temp dir from a previous run would give false failures or block the fit1_temp copy.
+          TS=$(date +%Y%m%d_%H%M%S)
+          [ -f "PatchBuild_${CURRENT_VERSION}.log" ] && mv "PatchBuild_${CURRENT_VERSION}.log" "PatchBuild_${CURRENT_VERSION}.log.${TS}.old"
+          [ -d fit1_temp ] && mv fit1_temp "fit1_temp.${TS}.old"
 
           cat > automated_build_expect.exp <<'EOT'
           #!${{ env.EXPECT_PATH }} -f
@@ -780,8 +785,13 @@ jobs:
             ls -l /nfs/site/disks/dcsg_0729/users/*/PatchBuild_${CURRENT_VERSION}.log 2>&1
             echo '--- tail of $LOG_FILE ---'
             tail -n 60 '$LOG_FILE' 2>&1
-            echo '--- log path logic in build tool ---'
-            grep -nE 'SUDO_USER|getlogin|getuser|LOGNAME|users/|PatchBuild' '${{ env.FXT_TOOL_PATH }}' 2>&1 | head -30
+            echo '--- context around fit1_temp / SC Main in log ---'
+            grep -n -i -B8 -A3 'fit1_temp\|SC Main' '$LOG_FILE' 2>&1 | head -80
+            echo '--- permissions and space on build paths ---'
+            id
+            ls -ld '${{ env.BUILD_BASE_PATH }}' '${{ env.GNR_BUILD_PATH }}' '${{ env.GNR_BUILD_PATH }}/${CURRENT_VERSION}' 2>&1
+            ls -ld '${{ env.BUILD_BASE_PATH }}'/fit1_temp* 2>&1
+            df -h '${{ env.GNR_BUILD_PATH }}' 2>&1
           " || true
 
       - name: Check build log for explicit failures
