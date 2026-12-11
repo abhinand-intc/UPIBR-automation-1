@@ -765,6 +765,25 @@ jobs:
             exit "$BUILD_EXIT"
           fi
 
+      - name: Diagnose build log location and failure
+        if: always()
+        env:
+          BUILD_PASSWORD: ${{ secrets.BUILD_PASSWORD }}
+        shell: bash
+        run: |
+          CURRENT_VERSION="${{ needs.read-json.outputs.current_version }}"
+          LOG_FILE="${{ env.BUILD_BASE_PATH }}/PatchBuild_${CURRENT_VERSION}.log"
+
+          echo "Runner host: $(hostname), runner user: $(whoami)"
+          (echo "$BUILD_PASSWORD"; sleep 1) | sudo -S -u "${{ env.FACELESS_USER }}" bash -c "
+            echo '--- PatchBuild logs for this version (all users) ---'
+            ls -l /nfs/site/disks/dcsg_0729/users/*/PatchBuild_${CURRENT_VERSION}.log 2>&1
+            echo '--- tail of $LOG_FILE ---'
+            tail -n 60 '$LOG_FILE' 2>&1
+            echo '--- log path logic in build tool ---'
+            grep -nE 'SUDO_USER|getlogin|getuser|LOGNAME|users/|PatchBuild' '${{ env.FXT_TOOL_PATH }}' 2>&1 | head -30
+          " || true
+
       - name: Check build log for explicit failures
         env:
           BUILD_PASSWORD: ${{ secrets.BUILD_PASSWORD }}
